@@ -119,6 +119,18 @@
         'not-found': {
             en: 'No official song matched beyond doubt',
         },
+        // 本体がこの拡張に曲を渡してきた(何を渡されたかを残す)。
+        'hook-called': {
+            en: 'Audio requested:',
+        },
+        // 曲情報が欠けていて照合できない(タイトル・歌手・長さのどれかが無い)。
+        'bad-track': {
+            en: 'Cannot use this track (missing title, artist or length)',
+        },
+        // 段ごとの集計({0}: 例 'atv: 40 rows, 3 matched')。
+        'phase': {
+            en: '{0}',
+        },
         // 映像のplayer応答に使える音声が無かった({0}: 返ってきた形式の要約)。
         'no-audio-format': {
             en: 'No usable audio in that video ({0})',
@@ -271,6 +283,18 @@
     }
     // 表記から言語を判定。アラビア文字はペルシャ語・ウルドゥー語の固有文字で分け、
     // デーヴァナーガリーはヒンディー語として扱う(マラーティー語等も同じ文字)。
+    // ログ用。壊れたtrackでも例外を出さない。
+    function describeTrack(track) {
+        try {
+            var t = track || {};
+            // 生の値を出す(照合用の正規化前の表記のほうが原因を追いやすい)。
+            var raw = [];
+            if (Array.isArray(t.artists)) t.artists.forEach(function (a) { raw.push(typeof a === 'string' ? a : (a && a.name) || ''); });
+            else if (t.artist) raw.push(String(t.artist));
+            return '"' + String(t.title || '?') + '" by ' + (raw.filter(Boolean).join(', ') || '?') +
+                ' / ' + (t.durationMs > 0 ? Math.round(t.durationMs / 1000) + 's' : 'no length');
+        } catch (e) { return 'unreadable track'; }
+    }
     function languageOf(track) {
         var text = normalized((track.title || '') + ' ' + (track.artist || ''));
         return /[\u3040-\u30ff]/.test(text) ? 'ja' : /[\uac00-\ud7af]/.test(text) ? 'ko' :
@@ -655,7 +679,10 @@
     });
     // Shared resolver. Audio has a 15 s host deadline; downloads get 30 s.
     function resolveTrack(track, budgetMs) {
-        if (!track || !track.title || !artistNames(track).length || !(track.durationMs > 0)) return [];
+        if (!track || !track.title || !artistNames(track).length || !(track.durationMs > 0)) {
+            myspoti.log(T('bad-track') + ' ' + describeTrack(track));
+            return [];
+        }
         WAITED = 0; NOTED = false;
         var end = Date.now() + budgetMs, list = queries(track), tried = {}, currentSession = null;
         // 予算を使い切って全候補を見切れていない(見つからないと誤登録しないための目印)。
@@ -663,8 +690,8 @@
         // 1段目=公式音源(Songs検索のATV)、2段目=公式ミュージックビデオ(Videos検索のOMV)。
         // 映像の段は検索も再生も重いので、クエリと言語を絞って短く回す。
         var STEPS = [
-            { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2, share: 0.6, floor: 2000 },
-            { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1, share: 1, floor: 1300 }
+            { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2, share: 0.6, floor: 2000, rows: 0, matched: 0 },
+            { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1, share: 1, floor: 1300, rows: 0, matched: 0 }
         ];
         if (!ENABLE_VIDEO_AUDIO_FALLBACK) STEPS.length = 1;
         function sweep(step, phaseEnd) {
@@ -678,10 +705,13 @@
                 for (var q = 0; q < Math.min(list.length, step.queries) && phaseEnd - Date.now() > floor; q++) {
                     for (var l = 0; l < langs.length && phaseEnd - Date.now() > floor; l++) {
                         try {
-                            var hits = search(list[q], langs[l], phaseEnd, step.filter)
+                            var rows = search(list[q], langs[l], phaseEnd, step.filter);
+                            step.rows += rows.length;
+                            var hits = rows
                                 .filter(function (hit) { return hit.kind === step.kind; })
                                 .map(function (hit) { return { hit: hit, score: score(hit, track) }; })
                                 .filter(function (x) { return x.score !== null; }).sort(function (a, b) { return b.score - a.score; });
+                            step.matched += hits.length;
                             for (var h = 0; h < hits.length && phaseEnd - Date.now() > floor; h++) {
                                 var hit = hits[h].hit;
                                 if (tried[hit.id]) continue;
@@ -708,6 +738,7 @@
                 if (end - Date.now() < 2500) { outOfTime = true; break; }
                 if (k === 1) myspoti.log(T('video-fallback'));
                 var found = sweep(STEPS[k], phaseEnd);
+                myspoti.log(TF('phase', STEPS[k].kind + ': ' + STEPS[k].rows + ' rows, ' + STEPS[k].matched + ' matched'));
                 if (found) return [found];
             }
         } catch (e) {
@@ -726,9 +757,11 @@
         return [];
     }
     myspoti.provide('download-source', function (track) {
+        myspoti.log(T('hook-called') + ' ' + describeTrack(track));
         return resolveTrack(track, 25000);
     });
     myspoti.provide('audio-source', function (track) {
+        myspoti.log(T('hook-called') + ' ' + describeTrack(track));
         var result = resolveTrack(track, 12000);
         if (!result || !Array.isArray(result)) return result;
         if (!result.length) return null;
