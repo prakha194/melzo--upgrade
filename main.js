@@ -43,6 +43,8 @@
     var SONGS_PARAMS = 'EgWKAQIIAWoKEAkQChAFEAMQBA%3D%3D', VIDEOS_PARAMS = 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D';
     // 映像フォールバックの切り替え。falseで音源(ATV)だけを探す従来の動きに戻る。
     var ENABLE_VIDEO_AUDIO_FALLBACK = true;
+    // ビルド識別子。読み込み時に1行ログへ出す(アプリがこの拡張を実際に読んだ証拠)。
+    var BUILD = '1.1.4';
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
@@ -756,6 +758,9 @@
         myspoti.log(Object.keys(tried).length ? T('candidates-not-fetched') : T('not-found'));
         return [];
     }
+    // 読み込み時に必ず1行残す。この行が出て 'Audio requested' が出ないなら、
+    // 本体はこの拡張を音源として呼んでいない(設定の並び順の問題)。
+    try { myspoti.log('Melzo Upgrade ' + BUILD + ' ready'); } catch (e) {}
     myspoti.provide('download-source', function (track) {
         myspoti.log(T('hook-called') + ' ' + describeTrack(track));
         return resolveTrack(track, 25000);

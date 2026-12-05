@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.upgrade",
   "name": "Melzo Upgrade",
-  "version": "1.1.3",
-  "versionCode": 14,
+  "version": "1.1.4",
+  "versionCode": 15,
   "author": "Prashant",
   "description": "Made for Melzo, an ad-free Spotify music player. Streams and downloads high-quality audio from YouTube Music, and when a song has no official audio track it plays the official music video's audio instead. Get the app: https://prakha194.github.io/Melzo/index.html",
   "homepage": "https://github.com/prakha194/melzo--upgrade",
@@ -14,7 +14,7 @@
     "melzo",
     "multilingual"
   ],
-  "changelog": "Diagnostics: the log now shows what song the app asked for, which stage ran, and why it stopped.",
+  "changelog": "Logs 'Melzo Upgrade 1.1.4 ready' when loaded, so the log shows whether the app is calling this extension.",
   "actions": [
     {
       "name": "audio.source",
