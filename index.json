@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.upgrade",
       "name": "Melzo Upgrade",
-      "version": "1.1.5",
-      "versionCode": 16,
+      "version": "1.1.6",
+      "versionCode": 17,
       "author": "Prashant",
       "description": "Made for Melzo: streams and downloads high-quality audio from YouTube Music, searching in the song's own language. When no official audio track exists it plays the official music video's audio.",
-      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.1.5/extension.zip",
-      "sha256": "1953974b3e6612dda60c4d49ec7d0af47861741efd434735d3cd9b7b8d8df20e",
-      "size": 88235,
+      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.1.6/extension.zip",
+      "sha256": "70575bd8dc62c1c3e936097b8af718d348ff0f8678012765a663ac1b8404b20b",
+      "size": 88340,
       "icon_url": "https://raw.githubusercontent.com/prakha194/melzo--upgrade/main/icons/v1.0.9.png",
       "homepage": "https://github.com/prakha194/melzo--upgrade",
       "updated_at": "2026-12-05",
@@ -23,7 +23,7 @@
         "melzo"
       ],
       "min_app_version": "1.0.0",
-      "changelog": "Status line reports real search and playback health: 'search N rows, player OK/FAILED'."
+      "changelog": "Status is fail-open: a network hiccup can no longer make the app skip this source."
     }
   ]
 }

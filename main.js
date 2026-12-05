@@ -44,7 +44,7 @@
     // 映像フォールバックの切り替え。falseで音源(ATV)だけを探す従来の動きに戻る。
     var ENABLE_VIDEO_AUDIO_FALLBACK = true;
     // ビルド識別子。読み込み時に1行ログへ出す(アプリがこの拡張を実際に読んだ証拠)。
-    var BUILD = '1.1.4';
+    var BUILD = '1.1.6';
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
@@ -670,7 +670,10 @@
             // HTTP client does not follow redirects, so do not disable the source on 3xx.
             if (probe.status >= 300 && probe.status < 400)
                 return { live: true, detail: 'HTTP ' + probe.status + ': server raggiunto; prova la riproduzione' };
-            if (!probe.ok) return { live: false, detail: TF('status-unreachable', probe.status) };
+            // 本体は status が live:false を返した音源を、以後どの曲でも呼ばなくなる
+            // (Extensions.kt: 'A source whose last status said it does not answer is skipped')。
+            // 一時的な失敗で音源ごと外れるほうが損なので、ここは fail-open にして理由だけ残す。
+            if (!probe.ok) return { live: true, detail: TF('status-unreachable', probe.status) };
             // 詳細診断(起動後1回だけ): 検索とplayerが実際に通るかを試し、結果をdetailに載せる。
             // 再生ログが見えない環境でも、この行だけで原因が分かるようにするため。
             if (!DEEP_CHECKED && balance() > 3) {
@@ -694,7 +697,7 @@
             var message = String((e && e.message) || e);
             // タイムアウト等、本当に届かないときは正直にlive:falseへ(その曲も失敗するため)。
             if (/timeout|timed\s*out|cannot\s*resolve|unable\s*to\s*resolve|unreachable|no\s*address|econn|enet|etimed|socket|network/i.test(message))
-                return { live: false, detail: T('status-offline') };
+                return { live: true, detail: T('status-offline') };
             // 想定外(本体側の事情など)は不確かさとして扱う(以前のfail-open)。
             return { live: true, detail: TF('status-error', scrub(message)) };
         }
