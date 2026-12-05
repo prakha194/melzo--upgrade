@@ -37,8 +37,10 @@
     var MAX_SIZE = 1073741824;
     // 検索クライアントの版。本体がHTTP 400/403で拒否してきたときだけ予備の版に切り替える。
     var CLIENT_VERSIONS = ['1.20251013.03.00', '1.20241111.01.00'], CLIENT = 0;
+    // 検索の棚。Songs=公式音源のみ、Videos=ミュージックビデオ(OMV)と投稿動画(UGC)。
+    var SONGS_PARAMS = 'EgWKAQIIAWoKEAkQChAFEAMQBA%3D%3D', VIDEOS_PARAMS = 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D';
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
-    var SESSION = null;
+    var SESSIONS = {};
 
     // ユーザーに見える文字はmyspoti.locale(本体の表示言語)に従う。当て方はmanifestの
     // translationsと同じ(完全一致→基言語→英語)。訳はi18n.jsonからpack時に差し込まれる。
@@ -483,12 +485,14 @@
         }
         throw new Error(T('search-no-answer'));
     }
-    function search(query, language, end) {
-        var key = language + ':' + query;
+    function search(query, language, end, filter) {
+        // Songs検索はATV(公式音源)しか返さない。映像(OMV)はVideos検索でしか出てこない。
+        filter = filter === 'videos' ? 'videos' : 'songs';
+        var key = filter + ':' + language + ':' + query;
         if (cache[key] && Date.now() - cache[key].time < 300000) return cache[key].hits;
         function call() {
             return json(MUSIC, { context: { client: { clientName: 'WEB_REMIX', clientVersion: CLIENT_VERSIONS[CLIENT], hl: language, gl: REGION[language] || 'US' } },
-                query: query, params: 'EgWKAQIIAWoKEAkQChAFEAMQBA%3D%3D' }, { Origin: 'https://music.youtube.com' }, end);
+                query: query, params: filter === 'videos' ? VIDEOS_PARAMS : SONGS_PARAMS }, { Origin: 'https://music.youtube.com' }, end);
         }
         var result;
         try {
@@ -513,18 +517,28 @@
         for (var i = 0; i < length; i++) value += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
         return value;
     }
-    function session(end) {
+    // 音源はVISIONOSクライアントで直リンクが取れる。映像はこのクライアントだとLOGIN_REQUIREDに
+    // なるため、映像用にANDROID_VRを使う(クライアントごとにセッションを分けて持つ)。
+    var CLIENTS = {
+        audio: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1',
+            osName: 'visionOS', osVersion: '26.5.23O471', platform: 'MOBILE', hl: 'ja', gl: 'JP', utcOffsetMinutes: 540 },
+        video: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3',
+            osName: 'Android', osVersion: '12', platform: 'MOBILE', androidSdkVersion: 32, hl: 'ja', gl: 'JP', utcOffsetMinutes: 540 }
+    };
+    function session(kind, end) {
+        kind = CLIENTS[kind] ? kind : 'audio';
+        var held = SESSIONS[kind];
         // 1時間以内に取得したものは再利用する。落ちたら次の呼び出しで再取得する。
-        if (SESSION && Date.now() - SESSION.time < 3600000) return SESSION.value;
-        var client = { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1',
-            osName: 'visionOS', osVersion: '26.5.23O471', platform: 'MOBILE', hl: 'ja', gl: 'JP', utcOffsetMinutes: 540 };
+        if (held && Date.now() - held.time < 3600000) return held.value;
+        var client = {};
+        Object.keys(CLIENTS[kind]).forEach(function (k) { client[k] = CLIENTS[kind][k]; });
         var headers = { 'User-Agent': AGENT, 'X-Goog-Api-Format-Version': '2' };
         var visitor = json(API + 'visitor_id?prettyPrint=false', { context: { client: client } }, headers, end);
         var value = (visitor.responseContext || {}).visitorData;
         if (typeof value !== 'string' || !value || value.length > 4096) throw new Error(T('session-failed'));
         client.visitorData = value;
-        SESSION = { time: Date.now(), value: { client: client, headers: headers } };
-        return SESSION.value;
+        SESSIONS[kind] = { time: Date.now(), value: { client: client, headers: headers } };
+        return SESSIONS[kind].value;
     }
     // 範囲取得。googlevideoの302転送を追跡し、転送後のURLと応答を返す(206以外ならnull)。
     function probeRange(url, range, end) {
@@ -541,11 +555,22 @@
         // PCハーネスの照合検証では音源取得が対象外のため、ここで「一致済み」を返す。
         if (myspoti.debug === 'match') return { url: 'debug://match/' + hit.id, format: 'm4a', headers: { 'User-Agent': AGENT }, sizeHint: 0, provider: 'YouTube Music (AAC)', isrcMatched: false };
         var cpn = nonce(16);
-        var result = json(API + 'player?prettyPrint=false&id=' + hit.id + '&t=' + nonce(12),
-            { context: { client: currentSession.client }, videoId: hit.id, cpn: cpn, contentCheckOk: true, racyCheckOk: true }, currentSession.headers, end);
-        var state = result.playabilityStatus || {}, detail = result.videoDetails || {};
-        if (state.status !== 'OK') { myspoti.log(TF('audio-failed', state.status || 'UNKNOWN')); return null; }
         var video = hit.kind === 'omv';
+        function play(via) {
+            return json(API + 'player?prettyPrint=false&id=' + hit.id + '&t=' + nonce(12),
+                { context: { client: via.client }, videoId: hit.id, cpn: cpn, contentCheckOk: true, racyCheckOk: true }, via.headers, end);
+        }
+        var result = play(currentSession);
+        var state = result.playabilityStatus || {}, detail = result.videoDetails || {};
+        // 映像はVISIONOSクライアントだとLOGIN_REQUIREDで返る。映像用クライアントで1回だけ出し直す。
+        if (state.status !== 'OK' && video && end - Date.now() > 2500) {
+            var via = session('video', end);
+            if (via.client.clientName !== currentSession.client.clientName) {
+                result = play(via);
+                state = result.playabilityStatus || {}; detail = result.videoDetails || {};
+            }
+        }
+        if (state.status !== 'OK') { myspoti.log(TF('audio-failed', (state.status || 'UNKNOWN') + (state.reason ? ' - ' + state.reason : ''))); return null; }
         if (detail.videoId !== hit.id || detail.isLiveContent || !(Number(detail.lengthSeconds) > 0) ||
             !sameLength(Number(detail.lengthSeconds), track, video ? VIDEO_LOW : undefined, video ? VIDEO_HIGH : undefined)) return null;
         var streams = ((result.streamingData || {}).adaptiveFormats || []).filter(function (s) {
@@ -602,31 +627,32 @@
         var end = Date.now() + budgetMs, list = queries(track), tried = {}, currentSession = null;
         // 予算を使い切って全候補を見切れていない(見つからないと誤登録しないための目印)。
         var outOfTime = false;
-        // 1段目=公式音源(ATV)、2段目=公式ミュージックビデオ(OMV)の音声。検索結果は両方を
-        // まとめてキャッシュするので、2段目の引き直しは通信なしで済むことが多い。
-        var KINDS = ['atv', 'omv'];
-        function sweep(kind, phaseEnd) {
-            // ランキングは同一リクエストでも揺れる。1巡目の後、予算が許す限り2巡目を回す。
-            for (var pass = 0; pass < 2; pass++) {
+        // 1段目=公式音源(Songs検索のATV)、2段目=公式ミュージックビデオ(Videos検索のOMV)。
+        // 映像の段は検索も再生も重いので、クエリと言語を絞って短く回す。
+        var STEPS = [
+            { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2 },
+            { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1 }
+        ];
+        function sweep(step, phaseEnd) {
+            var langs = languages(track).slice(0, step.langs);
+            for (var pass = 0; pass < step.passes; pass++) {
                 if (pass === 1) {
                     cache = {};
                     myspoti.log(T('research'));
                     currentSession = null;
                 }
-                for (var q = 0; q < list.length && phaseEnd - Date.now() > 2000; q++) {
-                    // 言語ごとに順位が入れ替わるため、同一クエリを曲の表記言語→英語の順で回す。
-                    var langs = languages(track);
+                for (var q = 0; q < Math.min(list.length, step.queries) && phaseEnd - Date.now() > 2000; q++) {
                     for (var l = 0; l < langs.length && phaseEnd - Date.now() > 2000; l++) {
                         try {
-                            var hits = search(list[q], langs[l], phaseEnd)
-                                .filter(function (hit) { return hit.kind === kind; })
+                            var hits = search(list[q], langs[l], phaseEnd, step.filter)
+                                .filter(function (hit) { return hit.kind === step.kind; })
                                 .map(function (hit) { return { hit: hit, score: score(hit, track) }; })
                                 .filter(function (x) { return x.score !== null; }).sort(function (a, b) { return b.score - a.score; });
                             for (var h = 0; h < hits.length && phaseEnd - Date.now() > 2000; h++) {
                                 var hit = hits[h].hit;
                                 if (tried[hit.id]) continue;
                                 tried[hit.id] = true;
-                                if (!currentSession) currentSession = session(phaseEnd);
+                                if (!currentSession) currentSession = session(step.kind === 'omv' ? 'video' : 'audio', phaseEnd);
                                 var file = fileFor(hit, track, phaseEnd, currentSession);
                                 if (file) return file;
                             }
@@ -642,12 +668,12 @@
             return null;
         }
         try {
-            for (var k = 0; k < KINDS.length; k++) {
+            for (var k = 0; k < STEPS.length; k++) {
                 // 1段目は予算の7割で打ち切る。残りは映像側に残す(音源が見つかれば即return)。
                 var phaseEnd = k === 0 ? Math.min(end, Date.now() + Math.round(budgetMs * 0.7)) : end;
                 if (end - Date.now() < 2500) { outOfTime = true; break; }
                 if (k === 1) myspoti.log(T('video-fallback'));
-                var found = sweep(KINDS[k], phaseEnd);
+                var found = sweep(STEPS[k], phaseEnd);
                 if (found) return [found];
             }
         } catch (e) {
