@@ -49,6 +49,8 @@
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
     var OMV_VIA = null;
+    // statusの詳細診断は起動後1回だけ走らせる。
+    var DEEP_CHECKED = false;
 
     // ユーザーに見える文字はmyspoti.locale(本体の表示言語)に従う。当て方はmanifestの
     // translationsと同じ(完全一致→基言語→英語)。訳はi18n.jsonからpack時に差し込まれる。
@@ -668,8 +670,26 @@
             // HTTP client does not follow redirects, so do not disable the source on 3xx.
             if (probe.status >= 300 && probe.status < 400)
                 return { live: true, detail: 'HTTP ' + probe.status + ': server raggiunto; prova la riproduzione' };
-            return probe.ok ? { live: true } :
-                { live: false, detail: TF('status-unreachable', probe.status) };
+            if (!probe.ok) return { live: false, detail: TF('status-unreachable', probe.status) };
+            // 詳細診断(起動後1回だけ): 検索とplayerが実際に通るかを試し、結果をdetailに載せる。
+            // 再生ログが見えない環境でも、この行だけで原因が分かるようにするため。
+            if (!DEEP_CHECKED && balance() > 3) {
+                DEEP_CHECKED = true;
+                try {
+                    var diagEnd = Date.now() + 9000;
+                    var rows = search('Kesariya Arijit Singh', 'en', diagEnd, 'songs');
+                    var detail = 'search ' + rows.length + ' rows';
+                    if (rows.length) {
+                        var probeTrack = { title: 'Kesariya', artists: ['Arijit Singh'], durationMs: rows[0].seconds * 1000 };
+                        var file = fileFor(rows[0], probeTrack, diagEnd, session('audio', diagEnd));
+                        detail += file ? ', player OK' : ', player FAILED';
+                    }
+                    return { live: true, detail: detail };
+                } catch (e) {
+                    return { live: true, detail: 'diag error: ' + scrub(String((e && e.message) || e)) };
+                }
+            }
+            return { live: true };
         } catch (e) {
             var message = String((e && e.message) || e);
             // タイムアウト等、本当に届かないときは正直にlive:falseへ(その曲も失敗するため)。
