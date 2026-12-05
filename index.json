@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.upgrade",
       "name": "Melzo Upgrade",
-      "version": "1.0.8",
-      "versionCode": 9,
+      "version": "1.0.9",
+      "versionCode": 10,
       "author": "Prashant",
       "description": "Made for Melzo: streams and downloads high-quality audio from YouTube Music, searching in the song's own language. When no official audio track exists it plays the official music video's audio.",
-      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.0.8/extension.zip",
-      "sha256": "98bdff9bc8e30abb216ef9da60a428cb18eb6afe902a0a1e7d06f75f47812d0b",
-      "size": 110142,
+      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.0.9/extension.zip",
+      "sha256": "db55fc5d51e0d8c24ddbfdf810a62be4409ad0c9507b59cc0ef208365c813c4b",
+      "size": 85449,
       "icon_url": "https://raw.githubusercontent.com/prakha194/melzo--upgrade/main/icon.png",
       "homepage": "https://github.com/prakha194/melzo--upgrade",
       "updated_at": "2026-12-05",
@@ -23,7 +23,7 @@
         "melzo"
       ],
       "min_app_version": "1.0.0",
-      "changelog": "Plays the official music video's audio when a song has no official audio track."
+      "changelog": "New icon, and plays the official music video's audio when a song has no official audio track."
     }
   ]
 }
