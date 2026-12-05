@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.upgrade",
   "name": "Melzo Upgrade",
-  "version": "1.1.1",
-  "versionCode": 12,
+  "version": "1.1.2",
+  "versionCode": 13,
   "author": "Prashant",
   "description": "Made for Melzo, an ad-free Spotify music player. Streams and downloads high-quality audio from YouTube Music, and when a song has no official audio track it plays the official music video's audio instead. Get the app: https://prakha194.github.io/Melzo/index.html",
   "homepage": "https://github.com/prakha194/melzo--upgrade",
@@ -14,7 +14,7 @@
     "melzo",
     "multilingual"
   ],
-  "changelog": "Video fallback fixes: matches longer music videos, ignores making-ofs and trailers, and retries with the video client when the audio client is refused.",
+  "changelog": "Video fallback: switchable flag, and the log now names the audio formats a video offered when none is usable.",
   "actions": [
     {
       "name": "audio.source",

@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.upgrade",
       "name": "Melzo Upgrade",
-      "version": "1.1.1",
-      "versionCode": 12,
+      "version": "1.1.2",
+      "versionCode": 13,
       "author": "Prashant",
       "description": "Made for Melzo: streams and downloads high-quality audio from YouTube Music, searching in the song's own language. When no official audio track exists it plays the official music video's audio.",
-      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.1.1/extension.zip",
-      "sha256": "3cbb311fe0b3add14f05408d2f00ae66906171c09d7a83f21fc58019629cdc57",
-      "size": 86473,
+      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.1.2/extension.zip",
+      "sha256": "cc60dff408de6d7a4193d85c31d98ea3d11ebce55f3919f0ca2184ade7ccbc41",
+      "size": 86831,
       "icon_url": "https://raw.githubusercontent.com/prakha194/melzo--upgrade/main/icons/v1.0.9.png",
       "homepage": "https://github.com/prakha194/melzo--upgrade",
       "updated_at": "2026-12-05",
@@ -23,7 +23,7 @@
         "melzo"
       ],
       "min_app_version": "1.0.0",
-      "changelog": "Video fallback fixes: longer music videos now match, making-ofs and trailers are ignored."
+      "changelog": "Video fallback: switchable flag, and clearer log when a video has no usable audio."
     }
   ]
 }

@@ -41,6 +41,8 @@
     var CLIENT_VERSIONS = ['1.20251013.03.00', '1.20241111.01.00'], CLIENT = 0;
     // 検索の棚。Songs=公式音源のみ、Videos=ミュージックビデオ(OMV)と投稿動画(UGC)。
     var SONGS_PARAMS = 'EgWKAQIIAWoKEAkQChAFEAMQBA%3D%3D', VIDEOS_PARAMS = 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D';
+    // 映像フォールバックの切り替え。falseで音源(ATV)だけを探す従来の動きに戻る。
+    var ENABLE_VIDEO_AUDIO_FALLBACK = true;
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
@@ -116,6 +118,10 @@
         // 一致候補もなく予算を使い切った(見つからない扱い)。
         'not-found': {
             en: 'No official song matched beyond doubt',
+        },
+        // 映像のplayer応答に使える音声が無かった({0}: 返ってきた形式の要約)。
+        'no-audio-format': {
+            en: 'No usable audio in that video ({0})',
         },
         // 公式音源(ATV)が見つからず、ミュージックビデオ(OMV)の音声を探しに行くとき。
         'video-fallback': {
@@ -598,6 +604,14 @@
                 Number(s.contentLength) >= 10000 && Number(s.contentLength) < MAX_SIZE &&
                 (!s.audioTrack || s.audioTrack.audioIsDefault !== false);
         }).sort(function (a, b) { return (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0); });
+        // 取れなかったときは、何が返ってきたか(形式・暗号化の有無)を残す。原因の切り分け用。
+        if (!streams.length) {
+            var seen = (((result.streamingData || {}).adaptiveFormats) || []).slice(0, 4).map(function (f) {
+                return String(f.mimeType || '?').split(';')[0] + (f.url ? '' : '(no url)') + (f.signatureCipher || f.cipher ? '(cipher)' : '');
+            });
+            myspoti.log(TF('no-audio-format', seen.length ? seen.join(', ') : 'no adaptiveFormats'));
+            return null;
+        }
         for (var i = 0; i < streams.length && end - Date.now() > 2000; i++) {
             var s = streams[i], size = Number(s.contentLength);
             var url = s.url + '&cpn=' + encodeURIComponent(cpn);
@@ -652,6 +666,7 @@
             { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2, share: 0.6, floor: 2000 },
             { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1, share: 1, floor: 1300 }
         ];
+        if (!ENABLE_VIDEO_AUDIO_FALLBACK) STEPS.length = 1;
         function sweep(step, phaseEnd) {
             var langs = languages(track).slice(0, step.langs), floor = step.floor || 2000;
             for (var pass = 0; pass < step.passes; pass++) {
