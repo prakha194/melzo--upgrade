@@ -34,6 +34,7 @@ Vote with 👍 or 👎 on the [Ratings issue](https://github.com/prakha194/melzo
 
 - **Playback** — matches the song's title, artist and length against YouTube Music's official catalogue, searching in the song's own language, and streams the AAC/M4A it finds.
 - **Downloads** — the same file, saved by Melzo and kept offline.
+- **Client fallback** — several YouTube clients are tried in turn, and the one that worked last time is tried first.
 - **Video fallback** — if a song has no official audio track on YouTube Music, it plays the audio of the official music video instead.
 - **No match, no problem** — a song it can't match plays from Spotify as before.
 

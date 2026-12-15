@@ -48,7 +48,8 @@
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
-    var OMV_VIA = null;
+    // 直近で成功したクライアントの id(次回そのクライアントから試す)。
+    var LAST_CLIENT = '';
     // statusの詳細診断は起動後1回だけ走らせる。
     var DEEP_CHECKED = false;
 
@@ -560,35 +561,47 @@
         for (var i = 0; i < length; i++) value += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
         return value;
     }
-    // 音源はVISIONOSクライアントで直リンクが取れる。映像はこのクライアントだとLOGIN_REQUIREDに
-    // なるため、映像用にANDROID_VRを使う(クライアントごとにセッションを分けて持つ)。
-    var CLIENTS = {
-        audio: { clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple', deviceModel: 'RealityDevice17,1',
-            osName: 'visionOS', osVersion: '26.5.23O471', platform: 'MOBILE', hl: 'ja', gl: 'JP', utcOffsetMinutes: 540 },
-        video: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3',
-            osName: 'Android', osVersion: '12', platform: 'MOBILE', androidSdkVersion: 32, hl: 'ja', gl: 'JP', utcOffsetMinutes: 540 }
-    };
-    function session(kind, end) {
-        kind = CLIENTS[kind] ? kind : 'audio';
-        var held = SESSIONS[kind];
+    // 直リンクを返すクライアント。VISIONOS が本命で、断られたら順に落ちる。
+    // クライアントごとにセッション(visitorData)を分けて持つ。
+    var PLAYER_CLIENTS = [
+        { id: 'VISIONOS_1_02', clientName: 'VISIONOS', clientVersion: '1.02', deviceMake: 'Apple',
+          deviceModel: 'RealityDevice17,1', osName: 'visionOS', osVersion: '26.5.23O471', platform: 'MOBILE' },
+        { id: 'VISIONOS_0_1', clientName: 'VISIONOS', clientVersion: '0.1', deviceMake: 'Apple',
+          deviceModel: 'RealityDevice14,1', osName: 'VISION_OS', osVersion: '1.3', platform: 'MOBILE' },
+        { id: 'ANDROID_VR', clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus',
+          deviceModel: 'Quest 3', osName: 'Android', osVersion: '12', platform: 'MOBILE', androidSdkVersion: 32 },
+        { id: 'ANDROID_TESTSUITE', clientName: 'ANDROID_TESTSUITE', clientVersion: '1.9',
+          osName: 'Android', osVersion: '11', platform: 'MOBILE', androidSdkVersion: 30 },
+        { id: 'IOS', clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple',
+          deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.1.0.22B83', platform: 'MOBILE' },
+        { id: 'TVHTML5', clientName: 'TVHTML5', clientVersion: '7.20250101.10.00', osName: 'Tizen', platform: 'TV' }
+    ];
+    function sessionFor(def, end) {
+        var held = SESSIONS[def.id];
         // 1時間以内に取得したものは再利用する。落ちたら次の呼び出しで再取得する。
         if (held && Date.now() - held.time < 3600000) return held.value;
         var client = {};
-        Object.keys(CLIENTS[kind]).forEach(function (k) { client[k] = CLIENTS[kind][k]; });
+        Object.keys(def).forEach(function (k) { if (k !== 'id') client[k] = def[k]; });
+        client.hl = 'ja'; client.gl = 'JP'; client.utcOffsetMinutes = 540;
         var headers = { 'User-Agent': AGENT, 'X-Goog-Api-Format-Version': '2' };
-        // visitorDataはクライアント共通。映像用は音源のセッションから使い回して往復を1回省く。
-        var seed = kind === 'video' && SESSIONS.audio ? SESSIONS.audio.value.client.visitorData : '';
-        if (typeof seed === 'string' && seed && seed.length <= 4096) {
+        // visitorData はクライアント共通なので、持っているものを使い回して往復を1回省く。
+        var seed = '';
+        Object.keys(SESSIONS).some(function (k) {
+            var v = SESSIONS[k] && SESSIONS[k].value && SESSIONS[k].value.client.visitorData;
+            if (typeof v === 'string' && v) { seed = v; return true; }
+            return false;
+        });
+        if (seed) {
             client.visitorData = seed;
-            SESSIONS[kind] = { time: Date.now(), value: { client: client, headers: headers } };
-            return SESSIONS[kind].value;
+            SESSIONS[def.id] = { time: Date.now(), value: { client: client, headers: headers } };
+            return SESSIONS[def.id].value;
         }
         var visitor = json(API + 'visitor_id?prettyPrint=false', { context: { client: client } }, headers, end);
         var value = (visitor.responseContext || {}).visitorData;
         if (typeof value !== 'string' || !value || value.length > 4096) throw new Error(T('session-failed'));
         client.visitorData = value;
-        SESSIONS[kind] = { time: Date.now(), value: { client: client, headers: headers } };
-        return SESSIONS[kind].value;
+        SESSIONS[def.id] = { time: Date.now(), value: { client: client, headers: headers } };
+        return SESSIONS[def.id].value;
     }
     // 範囲取得。googlevideoの302転送を追跡し、転送後のURLと応答を返す(206以外ならnull)。
     function probeRange(url, range, end) {
@@ -601,50 +614,12 @@
         }
         return null;
     }
-    function fileFor(hit, track, end, currentSession) {
-        // PCハーネスの照合検証では音源取得が対象外のため、ここで「一致済み」を返す。
-        if (myspoti.debug === 'match') return { url: 'debug://match/' + hit.id, format: 'm4a', headers: { 'User-Agent': AGENT }, sizeHint: 0, provider: 'YouTube Music (AAC)', isrcMatched: false };
-        var cpn = nonce(16);
-        var video = hit.kind === 'omv';
-        function play(via) {
-            return json(API + 'player?prettyPrint=false&id=' + hit.id + '&t=' + nonce(12),
-                { context: { client: via.client }, videoId: hit.id, cpn: cpn, contentCheckOk: true, racyCheckOk: true }, via.headers, end);
-        }
-        var result = play(currentSession);
-        var state = result.playabilityStatus || {}, detail = result.videoDetails || {};
-        // 映像は音源用クライアントだとLOGIN_REQUIREDで返ることがある。断られたら映像用で出し直し、
-        // 以後の映像はそのクライアントを最初から使う(毎回むだに1往復しない)。
-        if (video && state.status === 'OK') OMV_VIA = 'audio';
-        if (state.status !== 'OK' && video && end - Date.now() > 2000) {
-            var via = session('video', end);
-            if (via.client.clientName !== currentSession.client.clientName) {
-                result = play(via);
-                state = result.playabilityStatus || {}; detail = result.videoDetails || {};
-                if (state.status === 'OK') OMV_VIA = 'video';
-            }
-        }
-        if (state.status !== 'OK') { myspoti.log(TF('audio-failed', (state.status || 'UNKNOWN') + (state.reason ? ' - ' + state.reason : ''))); return null; }
-        if (detail.videoId !== hit.id || detail.isLiveContent || !(Number(detail.lengthSeconds) > 0) ||
-            !sameLength(Number(detail.lengthSeconds), track, video ? VIDEO_LOW : undefined, video ? VIDEO_HIGH : undefined)) return null;
-        var streams = ((result.streamingData || {}).adaptiveFormats || []).filter(function (s) {
-            return (!s.drmFamilies || !s.drmFamilies.length) && !s.signatureCipher && !s.cipher && /^audio\/mp4\s*;.*mp4a\./.test(s.mimeType || '') &&
-                /^https:\/\/[^/?#@\\]+\.googlevideo\.com\/videoplayback\?/.test(s.url || '') &&
-                Number(s.contentLength) >= 10000 && Number(s.contentLength) < MAX_SIZE &&
-                (!s.audioTrack || s.audioTrack.audioIsDefault !== false);
-        }).sort(function (a, b) { return (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0); });
-        // 取れなかったときは、何が返ってきたか(形式・暗号化の有無)を残す。原因の切り分け用。
-        if (!streams.length) {
-            var seen = (((result.streamingData || {}).adaptiveFormats) || []).slice(0, 4).map(function (f) {
-                return String(f.mimeType || '?').split(';')[0] + (f.url ? '' : '(no url)') + (f.signatureCipher || f.cipher ? '(cipher)' : '');
-            });
-            myspoti.log(TF('no-audio-format', seen.length ? seen.join(', ') : 'no adaptiveFormats'));
-            return null;
-        }
+    // 取得できた候補を、先頭と末尾の実データで確かめる。302の転送先も追う。
+    function pickStream(streams, cpn, end) {
         for (var i = 0; i < streams.length && end - Date.now() > 2000; i++) {
             var s = streams[i], size = Number(s.contentLength);
             var url = s.url + '&cpn=' + encodeURIComponent(cpn);
             try {
-                // 先頭だけ取得できる場合があるため、末尾も確認する。302の転送先も確かめる。
                 var head = probeRange(url, 'bytes=0-511', end);
                 if (!head) { myspoti.log(TF('range-refused', '3xx')); continue; }
                 var tail = probeRange(head.url, 'bytes=' + (size - 512) + '-' + (size - 1), end);
@@ -652,12 +627,57 @@
                 var usable = head.probe.headers['content-range'] === 'bytes 0-511/' + size &&
                     tail.probe.headers['content-range'] === 'bytes ' + (size - 512) + '-' + (size - 1) + '/' + size &&
                     /^audio\/(mp4|x-m4a)(;|$)/i.test(head.probe.headers['content-type'] || '');
-                // 206でも中身が違う(長さ不一致・音声でない)場合はHTTP番号を出さない。
                 if (!usable) { myspoti.log(T('audio-verify-failed')); continue; }
                 return { url: head.url, format: 'm4a', headers: { 'User-Agent': AGENT },
                     sizeHint: size, provider: 'YouTube Music (AAC)', isrcMatched: false };
             } catch (e) { myspoti.log(T('audio-verify-failed')); }
         }
+        return null;
+    }
+
+    function fileFor(hit, track, end) {
+        // PCハーネスの照合検証では音源取得が対象外のため、ここで「一致済み」を返す。
+        if (myspoti.debug === 'match') return { url: 'debug://match/' + hit.id, format: 'm4a', headers: { 'User-Agent': AGENT }, sizeHint: 0, provider: 'YouTube Music (AAC)', isrcMatched: false };
+        var video = hit.kind === 'omv';
+        // 前回通ったクライアントを先頭に。だめなら残りを順に試す(最大3つ、時間が残っている間)。
+        var order = PLAYER_CLIENTS.slice().sort(function (a, b) {
+            return (b.id === LAST_CLIENT ? 1 : 0) - (a.id === LAST_CLIENT ? 1 : 0);
+        });
+        var reasons = [];
+        for (var c = 0; c < order.length && c < 3; c++) {
+            if (end - Date.now() < 2500) break;
+            var def = order[c], via, result;
+            try { via = sessionFor(def, end); } catch (e) { reasons.push(def.id + ':session'); continue; }
+            try {
+                result = json(API + 'player?prettyPrint=false&id=' + hit.id + '&t=' + nonce(12),
+                    { context: { client: via.client }, videoId: hit.id, cpn: nonce(16), contentCheckOk: true, racyCheckOk: true },
+                    via.headers, end);
+            } catch (e) { reasons.push(def.id + ':http'); continue; }
+            var state = result.playabilityStatus || {}, detail = result.videoDetails || {};
+            if (state.status !== 'OK') { reasons.push(def.id + ':' + (state.status || '?')); continue; }
+            if (detail.videoId !== hit.id || detail.isLiveContent || !(Number(detail.lengthSeconds) > 0) ||
+                !sameLength(Number(detail.lengthSeconds), track, video ? VIDEO_LOW : undefined, video ? VIDEO_HIGH : undefined)) {
+                reasons.push(def.id + ':length'); continue;
+            }
+            var streams = ((result.streamingData || {}).adaptiveFormats || []).filter(function (st) {
+                return (!st.drmFamilies || !st.drmFamilies.length) && !st.signatureCipher && !st.cipher &&
+                    /^audio\/mp4\s*;.*mp4a\./.test(st.mimeType || '') &&
+                    /^https:\/\/[^/?#@\\]+\.googlevideo\.com\/videoplayback\?/.test(st.url || '') &&
+                    Number(st.contentLength) >= 10000 && Number(st.contentLength) < MAX_SIZE &&
+                    (!st.audioTrack || st.audioTrack.audioIsDefault !== false);
+            }).sort(function (a, b) { return (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0); });
+            if (!streams.length) {
+                var seen = (((result.streamingData || {}).adaptiveFormats) || []).slice(0, 4).map(function (f) {
+                    return String(f.mimeType || '?').split(';')[0] + (f.url ? '' : '(no url)') + (f.signatureCipher || f.cipher ? '(cipher)' : '');
+                });
+                reasons.push(def.id + ':no-aac[' + (seen.length ? seen.join(', ') : 'none') + ']');
+                continue;
+            }
+            var file = pickStream(streams, nonce(16), end);
+            if (file) { LAST_CLIENT = def.id; return file; }
+            reasons.push(def.id + ':probe');
+        }
+        if (reasons.length) myspoti.log(TF('audio-failed', reasons.join(' | ')));
         return null;
     }
     myspoti.provide('status', function () {
@@ -684,7 +704,7 @@
                     var detail = 'search ' + rows.length + ' rows';
                     if (rows.length) {
                         var probeTrack = { title: 'Kesariya', artists: ['Arijit Singh'], durationMs: rows[0].seconds * 1000 };
-                        var file = fileFor(rows[0], probeTrack, diagEnd, session('audio', diagEnd));
+                        var file = fileFor(rows[0], probeTrack, diagEnd);
                         detail += file ? ', player OK' : ', player FAILED';
                     }
                     return { live: true, detail: detail };
@@ -709,7 +729,7 @@
             return [];
         }
         WAITED = 0; NOTED = false;
-        var end = Date.now() + budgetMs, list = queries(track), tried = {}, currentSession = null;
+        var end = Date.now() + budgetMs, list = queries(track), tried = {};
         // 予算を使い切って全候補を見切れていない(見つからないと誤登録しないための目印)。
         var outOfTime = false;
         // 1段目=公式音源(Songs検索のATV)、2段目=公式ミュージックビデオ(Videos検索のOMV)。
@@ -725,7 +745,6 @@
                 if (pass === 1) {
                     cache = {};
                     myspoti.log(T('research'));
-                    currentSession = null;
                 }
                 for (var q = 0; q < Math.min(list.length, step.queries) && phaseEnd - Date.now() > floor; q++) {
                     for (var l = 0; l < langs.length && phaseEnd - Date.now() > floor; l++) {
@@ -741,8 +760,7 @@
                                 var hit = hits[h].hit;
                                 if (tried[hit.id]) continue;
                                 tried[hit.id] = true;
-                                if (!currentSession) currentSession = session(step.kind === 'omv' && OMV_VIA === 'video' ? 'video' : 'audio', phaseEnd);
-                                var file = fileFor(hit, track, phaseEnd, currentSession);
+                                var file = fileFor(hit, track, phaseEnd);
                                 if (file) return file;
                             }
                         } catch (e) {
