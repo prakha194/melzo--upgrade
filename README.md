@@ -17,6 +17,8 @@
 
 🌐 **[Website: Melzo Upgrade extension](https://prakha194.github.io/Melzo/extensions.html)**
 
+**One extension now.** This replaces the separate *Milton / YouTube Music Source* build: everything it did (direct id playback, Auto search source, download quality) lives here, on the stronger matching engine.
+
 ---
 
 ## Install
@@ -36,9 +38,19 @@ Vote with 👍 or 👎 on the [Ratings issue](https://github.com/prakha194/melzo
 - **Downloads** — the same file, saved by Melzo and kept offline.
 - **Client fallback** — several YouTube clients are tried in turn, and the one that worked last time is tried first.
 - **Video fallback** — if a song has no official audio track on YouTube Music, it plays the audio of the official music video instead.
+- **Straight to the recording** — a song Melzo already knows by its YouTube id is played from that id, without a search, and the next song's answer is kept so pressing Next needs no request at all.
 - **No match, no problem** — a song it can't match plays from Spotify as before.
 
-Permissions: *Play audio from elsewhere* (critical), *Provide downloads* (critical), *Use the internet*. Hosts: `music.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com`.
+## Settings
+
+On the extension's page and in Melzo's **Settings → Playback**.
+
+| Setting | Values | Default | What it does |
+|---|---|---|---|
+| Audio quality | `High`, `Medium`, `Low` | `High` | High keeps the best bitrate available, Medium aims at 128 kbps, Low takes the smallest file. It is also the ceiling for downloads: a download never comes out bigger than this |
+| Search source | `Auto`, `YouTube Music`, `YouTube Video` | `Auto` | Auto looks for the official song first and the music video after; the other two force one of them |
+
+Permissions: *Play audio from elsewhere* (critical), *Provide downloads* (critical), *Its own settings*, *Use the internet*. Hosts: `music.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com`.
 
 > [!NOTE]
 > ### 📝 About This Repository

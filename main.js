@@ -44,7 +44,7 @@
     // 映像フォールバックの切り替え。falseで音源(ATV)だけを探す従来の動きに戻る。
     var ENABLE_VIDEO_AUDIO_FALLBACK = true;
     // ビルド識別子。読み込み時に1行ログへ出す(アプリがこの拡張を実際に読んだ証拠)。
-    var BUILD = '1.1.6';
+    var BUILD = '1.3.0';
     // 匿名セッション(visitorData)は1時間だけ再利用する。ダウンロード1件ごとの取得要求を省く。
     var SESSIONS = {};
     // 映像を取得できたクライアント('audio'/'video')。まだ分からないうちは音源用から試す。
@@ -153,6 +153,44 @@
             if (!target) return;
             Object.keys(langs).forEach(function (lang) { if (lang !== 'en') target[lang] = langs[lang]; });
         });
+    }
+    // 直近に解決した音源。同じ曲(次へ戻る・リピート)で検索もplayerも省く。
+    var STREAMS = {};
+    // 呼び出しごとのダウンロード品質(hi-res/cd/small)。設定より下げる方向にだけ効く。
+    var QUALITY = '';
+    function setting(key, fallback) {
+        try {
+            var v = myspoti.settings && myspoti.settings.get ? myspoti.settings.get(key) : undefined;
+            if (v !== undefined && v !== null && v !== '') return String(v);
+        } catch (e) {}
+        return fallback;
+    }
+    // High=最良のビットレート、Medium=128kbps付近、Low=最小。設定とダウンロード品質の低いほうに従う。
+    function qualityMode() {
+        var mine = setting('quality', 'High');
+        if (QUALITY === 'small' || mine === 'Low') return 'low';
+        if (QUALITY === 'medium' || mine === 'Medium') return 'medium';
+        return 'high';
+    }
+    function byQuality(formats) {
+        var mode = qualityMode();
+        return formats.slice().sort(function (a, b) {
+            var ab = a.averageBitrate || a.bitrate || 0, bb = b.averageBitrate || b.bitrate || 0;
+            if (mode === 'low') return ab - bb;
+            if (mode === 'medium') return Math.abs(ab - 128000) - Math.abs(bb - 128000);
+            return bb - ab;
+        });
+    }
+    // 本体はYouTube Musicの曲を動画IDつきで渡してくる(ytmusic.VIDEOID / ytmusic:track:VIDEOID)。
+    // 録音が分かっている曲を名前で探し直すのは無駄なので、そのIDをそのままplayerへ渡す。
+    function ownVideoId(track) {
+        var direct = String(track.videoId || '');
+        if (/^[a-zA-Z0-9_-]{11}$/.test(direct)) return direct;
+        var m = /^ytmusic:track:([a-zA-Z0-9_-]{11})$/.exec(String(track.uri || ''));
+        if (m) return m[1];
+        var id = String(track.id || '');
+        if (id.indexOf('ytmusic.') === 0) id = id.slice(8);
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : '';
     }
     // AndroidのLegacyコード→BCP 47の基言語。
     var LANG_ALIAS = { iw: 'he', in: 'id', fil: 'tl', no: 'nb' };
@@ -665,7 +703,8 @@
                     /^https:\/\/[^/?#@\\]+\.googlevideo\.com\/videoplayback\?/.test(st.url || '') &&
                     Number(st.contentLength) >= 10000 && Number(st.contentLength) < MAX_SIZE &&
                     (!st.audioTrack || st.audioTrack.audioIsDefault !== false);
-            }).sort(function (a, b) { return (b.averageBitrate || b.bitrate || 0) - (a.averageBitrate || a.bitrate || 0); });
+            });
+            streams = byQuality(streams);
             if (!streams.length) {
                 var seen = (((result.streamingData || {}).adaptiveFormats) || []).slice(0, 4).map(function (f) {
                     return String(f.mimeType || '?').split(';')[0] + (f.url ? '' : '(no url)') + (f.signatureCipher || f.cipher ? '(cipher)' : '');
@@ -730,6 +769,22 @@
         }
         WAITED = 0; NOTED = false;
         var end = Date.now() + budgetMs, list = queries(track), tried = {};
+
+        // 1) 曲がYouTubeの動画IDを持っている(ytmusic曲): 名前で探さずplayerへ直接。
+        var own = ownVideoId(track);
+        var qk = qualityMode();
+        if (own) {
+            var held = STREAMS[own + '#' + qk];
+            if (held && held.exp > Date.now()) return [held.file];
+            var direct = null;
+            try { direct = fileFor({ id: own, kind: 'atv' }, track, end); } catch (e) { direct = null; }
+            if (direct) {
+                STREAMS[own + '#' + qk] = { file: direct, exp: Date.now() + 300000 };
+                note('direct id ' + own);
+                return [direct];
+            }
+            note('direct id refused ' + own + ', searching by name');
+        }
         // 予算を使い切って全候補を見切れていない(見つからないと誤登録しないための目印)。
         var outOfTime = false;
         // 1段目=公式音源(Songs検索のATV)、2段目=公式ミュージックビデオ(Videos検索のOMV)。
@@ -738,7 +793,10 @@
             { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2, share: 0.6, floor: 2000, rows: 0, matched: 0 },
             { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1, share: 1, floor: 1300, rows: 0, matched: 0 }
         ];
-        if (!ENABLE_VIDEO_AUDIO_FALLBACK) STEPS.length = 1;
+        // 検索元の設定: Auto=公式音源→映像、YouTube Video=映像を先に、YouTube Music=映像なし。
+        var searchMode = setting('searchMode', 'Auto');
+        if (searchMode === 'YouTube Video') STEPS.reverse();
+        else if (searchMode === 'YouTube Music' || !ENABLE_VIDEO_AUDIO_FALLBACK) STEPS.length = 1;
         function sweep(step, phaseEnd) {
             var langs = languages(track).slice(0, step.langs), floor = step.floor || 2000;
             for (var pass = 0; pass < step.passes; pass++) {
@@ -761,7 +819,10 @@
                                 if (tried[hit.id]) continue;
                                 tried[hit.id] = true;
                                 var file = fileFor(hit, track, phaseEnd);
-                                if (file) return file;
+                                if (file) {
+                                    STREAMS[hit.id + '#' + qk] = { file: file, exp: Date.now() + 300000 };
+                                    return file;
+                                }
                             }
                         } catch (e) {
                             myspoti.log(TF('hook-failed', scrub(e.message || e)));
@@ -779,7 +840,7 @@
                 // 1段目は予算の7割で打ち切る。残りは映像側に残す(音源が見つかれば即return)。
                 var phaseEnd = k === 0 ? Math.min(end, Date.now() + Math.round(budgetMs * STEPS[k].share)) : end;
                 if (end - Date.now() < 2500) { outOfTime = true; break; }
-                if (k === 1) myspoti.log(T('video-fallback'));
+                if (STEPS[k].kind === 'omv' && searchMode !== 'YouTube Video') myspoti.log(T('video-fallback'));
                 var found = sweep(STEPS[k], phaseEnd);
                 myspoti.log(TF('phase', STEPS[k].kind + ': ' + STEPS[k].rows + ' rows, ' + STEPS[k].matched + ' matched'));
                 if (found) return [found];
@@ -804,16 +865,23 @@
     try { myspoti.log('Melzo Upgrade ' + BUILD + ' ready'); } catch (e) {}
     myspoti.provide('download-source', function (track) {
         myspoti.log(T('hook-called') + ' ' + describeTrack(track));
-        return resolveTrack(track, 25000);
+        // 本体はhi-res/cd/smallを渡してくる。設定が低ければそちらに合わせる(上げはしない)。
+        QUALITY = String((track && track.quality) || 'cd');
+        try {
+            return resolveTrack(track, 25000);
+        } finally {
+            QUALITY = '';
+        }
     });
     myspoti.provide('audio-source', function (track) {
         myspoti.log(T('hook-called') + ' ' + describeTrack(track));
+        QUALITY = '';
         var result = resolveTrack(track, 12000);
         if (!result || !Array.isArray(result)) return result;
         if (!result.length) return null;
         var file = result[0];
         return { url: file.url, headers: file.headers, mimeType: 'audio/mp4',
-                 durationMs: track.durationMs, codec: 'aac', expiresInMs: 300000 };
+                 durationMs: track.durationMs, codec: 'aac', sampleRate: 44100, expiresInMs: 300000 };
     });
 
     // PC検証用(scripts/harness.js・scripts/check-i18n.js)。本体のRhinoにはmoduleが無いので何もしない。
