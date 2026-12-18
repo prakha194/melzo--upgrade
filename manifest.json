@@ -1,10 +1,10 @@
 {
   "id": "io.github.prakha194.melzo.upgrade",
   "name": "Melzo Upgrade",
-  "version": "1.4.2",
-  "versionCode": 23,
+  "version": "1.4.3",
+  "versionCode": 24,
   "author": "Prashant",
-  "description": "YouTube Music audio and downloads for Melzo.",
+  "description": "YouTube Music audio and downloads for Melzo. Get the app: https://prakha194.github.io/Melzo/index.html",
   "homepage": "https://github.com/prakha194/melzo--upgrade",
   "replaces": [
     "io.github.prakha194.ytmusic",
@@ -18,7 +18,7 @@
     "melzo",
     "multilingual"
   ],
-  "changelog": "Plays any music video when nothing official matches.",
+  "changelog": "Official site link back in the description.",
   "actions": [
     {
       "name": "audio.source",
