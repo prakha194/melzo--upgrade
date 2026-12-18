@@ -439,6 +439,22 @@
             note('reject ' + hit.id + ': title ' + titleScore.toFixed(2) + ' (' + got + ' vs ' + wanted + ')');
             return null;
         }
+        // 投稿動画(UGC)はチャンネル名が歌手と一致しない(歌詞動画・ファン投稿)。歌手では判定せず、
+        // 曲名と長さだけで決める。そのぶん厳しく: 曲名がそのまま含まれ、長さの差が8秒以内のものだけ。
+        if (hit.kind === 'ugc') {
+            var ugcTitle = similarity(got, wanted);
+            if (wanted.length >= 3 && got.indexOf(wanted) >= 0) ugcTitle = Math.max(ugcTitle, 0.95);
+            if (ugcTitle < 0.9) {
+                note('reject ' + hit.id + ': ugc title ' + ugcTitle.toFixed(2) + ' (' + got + ')');
+                return null;
+            }
+            if (Math.abs(hit.seconds * 1000 - track.durationMs) > 8000) {
+                note('reject ' + hit.id + ': ugc length ' + hit.seconds + 's');
+                return null;
+            }
+            note('accept ugc ' + hit.id + ': title ' + ugcTitle.toFixed(2));
+            return 0.75 + (ugcTitle - 0.9);
+        }
         var names = artistNames(track), channels = [];
         hit.artists.forEach(function (a) {
             String(a).split(/\s+[/|&]\s+|,|、/).forEach(function (c) {
@@ -511,7 +527,8 @@
                 if (!names.length && meta[0] && !meta[0].navigationEndpoint && meta[0].text && !/[•:]/.test(meta[0].text)) names.push(meta[0].text);
                 // ATV=公式音源(アートトラック)、OMV=公式ミュージックビデオ。UGC(投稿動画)は対象外。
                 var kind = config.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV' ? 'atv' :
-                    config.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'omv' : '';
+                    config.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? 'omv' :
+                    config.musicVideoType === 'MUSIC_VIDEO_TYPE_UGC' ? 'ugc' : '';
                 if (kind && /^[a-zA-Z0-9_-]{11}$/.test(id) && names.length && seconds > 0 && !found[id]) {
                     found[id] = true;
                     hits.push({ id: id, title: runs(0).map(function (r) { return r.text || ''; }).join(''), artists: names, seconds: seconds, album: album, kind: kind });
@@ -719,6 +736,17 @@
         if (reasons.length) myspoti.log(TF('audio-failed', reasons.join(' | ')));
         return null;
     }
+    // 拡張ページの「Rate this extension」ボタン。押されたら投票先を短く伝える
+    // (拡張から外部リンクは開けないので、ストアのRate it good/badとRatings issueを案内する)。
+    try {
+        if (typeof myspoti.on === 'function') {
+            myspoti.on('setting', function (event) {
+                if (!event || event.key !== 'rate' || !event.pressed) return;
+                myspoti.notify('Rate Melzo Upgrade: Extensions > Store > Melzo Upgrade, then Rate it good or bad. Thanks!');
+            });
+        }
+    } catch (e) {}
+
     myspoti.provide('status', function () {
         // 安価な確認1回(最大3秒)。台帳が温かいうちは省略し、保存の枠を消費しない。
         try {
@@ -789,14 +817,19 @@
         var outOfTime = false;
         // 1段目=公式音源(Songs検索のATV)、2段目=公式ミュージックビデオ(Videos検索のOMV)。
         // 映像の段は検索も再生も重いので、クエリと言語を絞って短く回す。
-        var STEPS = [
-            { kind: 'atv', filter: 'songs', queries: list.length, langs: 2, passes: 2, share: 0.6, floor: 2000, rows: 0, matched: 0 },
-            { kind: 'omv', filter: 'videos', queries: 2, langs: 2, passes: 1, share: 1, floor: 1300, rows: 0, matched: 0 }
-        ];
-        // 検索元の設定: Auto=公式音源→映像、YouTube Video=映像を先に、YouTube Music=映像なし。
+        function step(kind, filter, queries, langs, passes, share, floor) {
+            return { kind: kind, filter: filter, queries: queries, langs: langs, passes: passes,
+                share: share, floor: floor, rows: 0, matched: 0 };
+        }
+        // 1段目=公式音源(ATV)、2段目=公式ミュージックビデオ(OMV)、3段目=投稿された音楽動画(UGC)。
+        var atvStep = step('atv', 'songs', list.length, 2, 2, 0.6, 2000);
+        var omvStep = step('omv', 'videos', 2, 2, 1, 1, 1300);
+        var ugcStep = step('ugc', 'videos', 2, 2, 1, 1, 1300);
+        // 検索元の設定: Auto=公式音源→映像→投稿動画、YouTube Video=映像から先に、YouTube Music=公式音源のみ。
         var searchMode = setting('searchMode', 'Auto');
-        if (searchMode === 'YouTube Video') STEPS.reverse();
-        else if (searchMode === 'YouTube Music' || !ENABLE_VIDEO_AUDIO_FALLBACK) STEPS.length = 1;
+        var STEPS = [atvStep, omvStep, ugcStep];
+        if (searchMode === 'YouTube Video') STEPS = [omvStep, ugcStep, atvStep];
+        else if (searchMode === 'YouTube Music' || !ENABLE_VIDEO_AUDIO_FALLBACK) STEPS = [atvStep];
         function sweep(step, phaseEnd) {
             var langs = languages(track).slice(0, step.langs), floor = step.floor || 2000;
             for (var pass = 0; pass < step.passes; pass++) {

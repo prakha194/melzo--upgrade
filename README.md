@@ -30,7 +30,7 @@
 
 ## Rate it
 
-Vote with 👍 or 👎 on the [Ratings issue](https://github.com/prakha194/melzo--upgrade/issues/1) — Melzo's store shows those reactions as stars. Or tap 👍 in the extension's page inside Melzo's store.
+The [Ratings issue](https://github.com/prakha194/melzo--upgrade/issues/1) is open with the `myspoti-ratings` label, so the store's **Rate it good / bad** buttons count for this extension. Vote with 👍 or 👎 there — Melzo's store shows those reactions as stars. Or tap 👍 in the extension's page inside Melzo's store.
 
 ## What it does
 
@@ -38,6 +38,7 @@ Vote with 👍 or 👎 on the [Ratings issue](https://github.com/prakha194/melzo
 - **Downloads** — the same file, saved by Melzo and kept offline.
 - **Client fallback** — several YouTube clients are tried in turn, and the one that worked last time is tried first.
 - **Video fallback** — if a song has no official audio track on YouTube Music, it plays the audio of the official music video instead.
+- **Any music video** — when there is neither an official song nor an official music video, a music video uploaded by anyone is played, accepted only if its title matches and its length is within 8 s of the song, and never for a live, cover, remix or karaoke version.
 - **Straight to the recording** — a song Melzo already knows by its YouTube id is played from that id, without a search, and the next song's answer is kept so pressing Next needs no request at all.
 - **No match, no problem** — a song it can't match plays from Spotify as before.
 
@@ -48,7 +49,8 @@ On the extension's page and in Melzo's **Settings → Playback**.
 | Setting | Values | Default | What it does |
 |---|---|---|---|
 | Audio quality | `High`, `Medium`, `Low` | `High` | High keeps the best bitrate available, Medium aims at 128 kbps, Low takes the smallest file. It is also the ceiling for downloads: a download never comes out bigger than this |
-| Search source | `Auto`, `YouTube Music`, `YouTube Video` | `Auto` | Auto looks for the official song first and the music video after; the other two force one of them |
+| Search source | `Auto`, `YouTube Music`, `YouTube Video` | `Auto` | Auto goes official song → official music video → any music video; YouTube Music stops at the official song; YouTube Video starts at the music videos |
+| Rate this extension | button | — | Shows where to vote: Rate it good / bad on this extension in the store, which is your 👍 or 👎 on the Ratings issue |
 
 Permissions: *Play audio from elsewhere* (critical), *Provide downloads* (critical), *Its own settings*, *Use the internet*. Hosts: `music.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com`.
 

@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.upgrade",
   "name": "Melzo Upgrade",
-  "version": "1.3.1",
-  "versionCode": 20,
+  "version": "1.4.0",
+  "versionCode": 21,
   "author": "Prashant",
   "description": "Made for Melzo, an ad-free Spotify music player. Streams and downloads high-quality audio from YouTube Music, and when a song has no official audio track it plays the official music video's audio instead. Get the app: https://prakha194.github.io/Melzo/index.html",
   "homepage": "https://github.com/prakha194/melzo--upgrade",
@@ -18,7 +18,7 @@
     "melzo",
     "multilingual"
   ],
-  "changelog": "Installing this offers to turn off the old Milton / YouTube Music Source extension, so only one audio source is left.",
+  "changelog": "Plays music videos uploaded by anyone, not only official ones (title and length still have to match), and adds a Rate this extension button on the extension page.",
   "actions": [
     {
       "name": "audio.source",
@@ -40,6 +40,10 @@
     {
       "name": "settings.page",
       "why": "Lets you choose audio quality and where to search"
+    },
+    {
+      "name": "notify",
+      "why": "Thanks you and says where to vote"
     }
   ],
   "translations": {},
@@ -69,6 +73,12 @@
         "YouTube Video"
       ],
       "default": "Auto"
+    },
+    {
+      "key": "rate",
+      "type": "button",
+      "label": "Rate this extension",
+      "description": "Shows where to vote: Rate it good or bad on this extension in the store."
     }
   ]
 }

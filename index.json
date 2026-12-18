@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.upgrade",
       "name": "Melzo Upgrade",
-      "version": "1.3.1",
-      "versionCode": 20,
+      "version": "1.4.0",
+      "versionCode": 21,
       "author": "Prashant",
       "description": "Made for Melzo: streams and downloads high-quality audio from YouTube Music, searching in the song's own language. When no official audio track exists it plays the official music video's audio.",
-      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.3.1/extension.zip",
-      "sha256": "4f587730969b59f642c3b934499a6a8ca393eb99b800258046d07bc8374c6d42",
-      "size": 90644,
+      "url": "https://github.com/prakha194/melzo--upgrade/releases/download/v1.4.0/extension.zip",
+      "sha256": "8157721bfb73d47bdac7a799e4835e792b2df9178bb9e2ad26b23443189a4bfd",
+      "size": 91522,
       "icon_url": "https://raw.githubusercontent.com/prakha194/melzo--upgrade/main/icons/v1.0.9.png",
       "homepage": "https://github.com/prakha194/melzo--upgrade",
       "updated_at": "2026-12-18",
@@ -23,7 +23,7 @@
         "melzo"
       ],
       "min_app_version": "1.0.0",
-      "changelog": "Installing offers to turn off the old Milton / YouTube Music Source extension, so only one audio source is left."
+      "changelog": "Plays music videos uploaded by anyone when nothing official matches, and adds a Rate this extension button."
     }
   ]
 }
