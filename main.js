@@ -156,6 +156,17 @@
     }
     // 直近に解決した音源。同じ曲(次へ戻る・リピート)で検索もplayerも省く。
     var STREAMS = {};
+    var STREAM_TTL = 1800000, STREAM_KEEP = 12;
+    function rememberStream(key, file) {
+        var now = Date.now(), keys = Object.keys(STREAMS), live = [];
+        for (var i = 0; i < keys.length; i++) {
+            if (STREAMS[keys[i]].exp > now) live.push(keys[i]);
+            else delete STREAMS[keys[i]];
+        }
+        STREAMS[key] = { file: file, exp: now + STREAM_TTL };
+        live.push(key);
+        while (live.length > STREAM_KEEP) delete STREAMS[live.shift()];
+    }
     // 呼び出しごとのダウンロード品質(hi-res/cd/small)。設定より下げる方向にだけ効く。
     var QUALITY = '';
     function setting(key, fallback) {
@@ -675,12 +686,11 @@
             var s = streams[i], size = Number(s.contentLength);
             var url = s.url + '&cpn=' + encodeURIComponent(cpn);
             try {
+                // 先頭の取得だけで確かめる。content-range の末尾に全体サイズが入るので、
+                // 末尾を取りにいく往復(1回ぶんの遅れ)は省ける。
                 var head = probeRange(url, 'bytes=0-511', end);
                 if (!head) { myspoti.log(TF('range-refused', '3xx')); continue; }
-                var tail = probeRange(head.url, 'bytes=' + (size - 512) + '-' + (size - 1), end);
-                if (!tail) { myspoti.log(TF('range-refused', '3xx')); continue; }
                 var usable = head.probe.headers['content-range'] === 'bytes 0-511/' + size &&
-                    tail.probe.headers['content-range'] === 'bytes ' + (size - 512) + '-' + (size - 1) + '/' + size &&
                     /^audio\/(mp4|x-m4a)(;|$)/i.test(head.probe.headers['content-type'] || '');
                 if (!usable) { myspoti.log(T('audio-verify-failed')); continue; }
                 return { url: head.url, format: 'm4a', headers: { 'User-Agent': AGENT },
@@ -807,7 +817,7 @@
             var direct = null;
             try { direct = fileFor({ id: own, kind: 'atv' }, track, end); } catch (e) { direct = null; }
             if (direct) {
-                STREAMS[own + '#' + qk] = { file: direct, exp: Date.now() + 300000 };
+                rememberStream(own + '#' + qk, direct);
                 note('direct id ' + own);
                 return [direct];
             }
@@ -853,7 +863,7 @@
                                 tried[hit.id] = true;
                                 var file = fileFor(hit, track, phaseEnd);
                                 if (file) {
-                                    STREAMS[hit.id + '#' + qk] = { file: file, exp: Date.now() + 300000 };
+                                    rememberStream(hit.id + '#' + qk, file);
                                     return file;
                                 }
                             }

@@ -39,6 +39,7 @@ The [Ratings issue](https://github.com/prakha194/melzo--upgrade/issues/1) is ope
 - **Client fallback** — several YouTube clients are tried in turn, and the one that worked last time is tried first.
 - **Video fallback** — if a song has no official audio track on YouTube Music, it plays the audio of the official music video instead.
 - **Any music video** — when there is neither an official song nor an official music video, a music video uploaded by anyone is played, accepted only if its title matches and its length is within 8 s of the song, and never for a live, cover, remix or karaoke version.
+- **Fewer round trips** — a resolve is the player plus one range check (the tail check was dropped: the head answer already carries the file's size), and a resolved song is kept for 30 minutes, up to 12 of them, so a repeat or the next song answers without a request.
 - **Straight to the recording** — a song Melzo already knows by its YouTube id is played from that id, without a search, and the next song's answer is kept so pressing Next needs no request at all.
 - **No match, no problem** — a song it can't match plays from Spotify as before.
 
