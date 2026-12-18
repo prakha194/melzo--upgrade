@@ -5,7 +5,8 @@
 <h1 align="center">Melzo Upgrade</h1>
 
 <p align="center">
-  <b>YouTube Music audio for Melzo.</b> Plays and downloads the official recording of the song you are playing.
+  <b>YouTube Music audio for Melzo.</b><br>
+  Plays and downloads the song you are playing — the official recording, the official music video, or a music video uploaded by anyone.
 </p>
 
 <p align="center">
@@ -53,20 +54,20 @@ On the extension's page and in Melzo's **Settings → Playback**.
 | Search source | `Auto`, `YouTube Music`, `YouTube Video` | `Auto` | Auto goes official song → official music video → any music video; YouTube Music stops at the official song; YouTube Video starts at the music videos |
 | Rate this extension | button | — | Shows where to vote: Rate it good / bad on this extension in the store, which is your 👍 or 👎 on the Ratings issue |
 
-Permissions: *Play audio from elsewhere* (critical), *Provide downloads* (critical), *Its own settings*, *Use the internet*. Hosts: `music.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com`.
+Permissions: *Play audio from elsewhere* (critical), *Provide downloads* (critical), *Its own settings*, *Use the internet*, *Show short messages* (the Rate button's thank-you). Hosts: `music.youtube.com`, `youtubei.googleapis.com`, `*.googlevideo.com`.
 
 > [!NOTE]
 > ### 📝 About This Repository
 >
-> This build is based on the same code as Melzo — Spotify Pro, with its own id, name, icon and text, plus one behaviour change: the music-video fallback.
+> This is the only extension now: it replaces the separate *Milton* and *YouTube Music Source* builds (`replaces` in the manifest offers to turn them off when you install this).
 >
-> | Field | Changed |
-> |-------|---------|
-> | 🆔 `id` | ✅ |
-> | 🏷️ `name` | ✅ |
-> | 👤 `author` | ✅ |
-> | 🖼️ `icon` | ✅ |
-> | 💬 `text` | ✅ |
+> Added on top of the original Melzo — Spotify Pro code, all without an app update:
+>
+> | Change | |
+> |---|---|
+> | 🎬 Music videos, official or uploaded by anyone | ✅ |
+> | ⚡ Direct id playback and a 30-minute stream cache | ✅ |
+> | ⚙️ Settings: audio quality, search source, Rate button | ✅ |
 >
 > ✅ **No app update needed.** Users can use it without updating their apps.
 > 
